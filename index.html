@@ -60,7 +60,7 @@ input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 @media (min-width: 1400px) { .work { grid-template-columns: minmax(0, 1fr) 320px 330px } .work > .side2 { grid-column: 3; grid-row: 1 } }
 @media (max-width: 900px) { .work { grid-template-columns: minmax(0, 1fr) } .work > .side2 { grid-column: 1 } }
 .side2 .card { position: sticky; top: 8px }
-.viewport { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; overflow: auto; min-height: 240px }
+.viewport { position: relative; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; overflow: auto; min-height: 240px }
 .stage { position: relative; margin: 0 auto; user-select: none; -webkit-user-select: none;
   background-color: var(--sunk);
   background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
@@ -106,6 +106,7 @@ aside { display: flex; flex-direction: column; gap: 12px; min-width: 0 }
 .form input, .form select, .form textarea, textarea#json { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; color: var(--fg); width: 100%; min-width: 0 }
 .form input.num { font-family: var(--mono) }
 .form textarea { resize: vertical; min-height: 54px }
+.form textarea#aName { min-height: 0; resize: none; overflow: hidden; line-height: 1.35 }
 
 /* areas (mob spawn areas etc.): SVG shapes under the markers, corner handles on top */
 svg.areas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible }
@@ -162,7 +163,7 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
     <label class="chk"><input type="checkbox" id="showNames" checked> Show names</label>
     <span class="filt"><input type="search" id="nameFilter" placeholder="Only show names with…" title="Shows only markers and areas whose name contains this (e.g. rat). Put it in quotes for that exact name. Esc clears it."><button id="filtClear" type="button" title="Show every name again" hidden>×</button></span>
     <span class="sep"></span>
-    <label class="zoom" title="Mouse wheel over the map zooms where the pointer is; drag an empty spot to move around">Zoom <input type="range" id="zoom" min="1" max="16" step="0.25" value="1"> <span id="zoomVal">1×</span></label>
+    <label class="zoom" title="Mouse wheel over the map zooms where the pointer is; drag an empty spot to move around">Zoom <input type="range" id="zoom" min="0.5" max="16" step="0.25" value="1"> <span id="zoomVal">1×</span></label>
     <button id="fitBtn" type="button" title="Zoom out to fit the whole map">Fit</button>
     <span class="readout" id="readout" aria-live="off">x –, y –</span>
   </div>
@@ -224,13 +225,13 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
         </div>
         <p class="note" id="kindNote">Shaded shapes, e.g. where a mob can spawn. “+ Draw area” in the toolbar, or “Turn into area” on a marker.</p>
         <div class="form" id="aForm" hidden>
-          <label class="wide">Name<input id="aName" type="text"></label>
+          <label class="wide">Name<textarea id="aName" rows="1" spellcheck="false" title="Enter starts a second line (zone links show it below the first)"></textarea></label>
           <label class="mobOnly">Group<select id="aGroup"></select></label>
           <label>Colour (optional)<input id="aColor" type="text" placeholder="group colour"></label>
           <label class="wide"><span>Article link (page title<span class="mobOnly">, optional</span>)</span><input id="aArticle" type="text" placeholder="NPC:A grainmaw nymph"></label>
           <label class="wide mobOnly">More mobs in this area (one per line)<textarea id="aMobs" rows="3" placeholder="a skeletal excavator&#10;a filthy rat | NPC:A filthy rat (sewers)"></textarea></label>
           <p class="note wide mobOnly">Each one links to NPC:<em>its name</em>; add “| page” after a name to link another page.</p>
-          <p class="note wide linkOnly">Its name shows on the map as a label (clickable too); drag the label to place it. For a link out at the edge, a name like “The Ruins of Harbourview →” works well. With a colour the shape is lightly tinted; without one it only shows when hovered.</p>
+          <p class="note wide linkOnly">Its name shows on the map as a label (clickable too); drag the label to place it. For a link out at the edge, a name like “The Ruins of Harbourview →” works well. Press Enter in the name for a second line, e.g. “(Main Entrance)” under the zone name. With a colour the shape is lightly tinted; without one it only shows when hovered.</p>
           <p class="note wide" id="aHelp">Drag a corner to move it, drag the shape to move it all, click a + to add a corner, Shift+click a corner to remove it.</p>
           <div class="wide areabtns">
             <button id="aOnlyNameBtn" type="button" title="Hide every other name on the map, to work on this one">Only show this name</button>
@@ -238,6 +239,7 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
             <button id="aMergeBtn" type="button" title="Removes corners that barely change the shape (closer to a straight line than the tolerance) and merges corners that sit close together">Merge corners</button>
             <label class="tol" title="How much the outline may change, in map units (the same units as x / y)">within <input id="aTol" type="number" min="0.05" step="0.05" value="0.5"></label>
             <button id="aBoxBtn" type="button" title="Turns the area into a plain 4-corner box around its current shape">Make it a box</button>
+            <button class="mobOnly" id="aToMarkerBtn" type="button" title="Back to a plain marker (dot) where the area's name is, with its name, group, page and level; the area is removed. Each extra mob in the area gets a marker there too.">Turn into marker</button>
             <button class="danger" id="aDelBtn" type="button">Delete area</button>
           </div>
         </div>
@@ -815,7 +817,7 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
       if (i !== selA && (!nameOk(isLinks() ? [a.name] : areaAllNames(a)) || isHidden(isLinks() ? (a.group || 'amZone') : a.group))) { skipped++; return; }
       var b = el('button', 'row' + (i === selA ? ' on' : '')); b.type = 'button';
       var sw = el('span', 'sw'); sw.style.setProperty('--c', areaColour(a)); sw.style.borderRadius = '3px';
-      b.appendChild(sw); b.appendChild(el('span', 'nm', areaName(a, i) + (isLinks() ? (a.article ? '  ·  ' + a.article : '') : (areaMobs(a).length ? ' + ' + areaMobs(a).length + ' more' : ''))));
+      b.appendChild(sw); b.appendChild(el('span', 'nm', areaName(a, i).replace(/\s*\n\s*/g, ' ') + (isLinks() ? (a.article ? '  ·  ' + a.article : '') : (areaMobs(a).length ? ' + ' + areaMobs(a).length + ' more' : ''))));
       b.appendChild(el('span', 'num', (a.points || []).length + ' corners'));
       b.addEventListener('click', function () { if (drawing) finishDraw(); selA = i; sel = null; render(); });
       box.appendChild(b);
@@ -837,7 +839,7 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
     var a = curA();
     $('aForm').hidden = !a;
     if (!a) return;
-    $('aName').value = a.name || '';
+    $('aName').value = a.name || ''; setTimeout(fitName, 0);
     fillGroupSelect($('aGroup'), a.group || '');
     $('aColor').value = a.color || '';
     $('aArticle').value = a.article || '';
@@ -890,37 +892,51 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
   function say(msg, cls) { var s = $('status'); s.textContent = msg; s.className = cls || ''; }
 
   /* ---------- sizing and zoom ---------- */
+  // Empty space is kept around the picture (MAP_MARGIN of the view on every side), so markers and names right at
+  // an edge can be scrolled into the middle, and the map can be zoomed out below 1x (smaller than the view).
+  var MAP_MARGIN = 0.3;
   function layout(keepCentre) {
     var cx = 0.5, cy = 0.5, sw = stage.offsetWidth, sh = stage.offsetHeight;
-    if (keepCentre && sw && sh) { cx = (viewport.scrollLeft + viewport.clientWidth / 2) / sw; cy = (viewport.scrollTop + viewport.clientHeight / 2) / sh; }
+    if (keepCentre && sw && sh) {
+      cx = (viewport.scrollLeft + viewport.clientWidth / 2 - stage.offsetLeft) / sw;
+      cy = (viewport.scrollTop + viewport.clientHeight / 2 - stage.offsetTop) / sh;
+    }
     var avail = viewport.parentElement.clientWidth - 2;
     var maxH = Math.max(320, window.innerHeight * 0.8);
     var fitW = Math.min(avail, maxH * aspect);
     viewport.style.height = Math.round(fitW / aspect + 2) + 'px';
-    stage.style.width = Math.round(fitW * zoom) + 'px';
-    stage.style.height = Math.round(fitW * zoom / aspect) + 'px';
+    var w = Math.round(fitW * zoom), h = Math.round(fitW * zoom / aspect);
+    stage.style.width = w + 'px';
+    stage.style.height = h + 'px';
+    var vw = viewport.clientWidth, vh = viewport.clientHeight;
+    var mx = Math.max(Math.round(vw * MAP_MARGIN), Math.round((vw - w) / 2));
+    var my = Math.max(Math.round(vh * MAP_MARGIN), Math.round((vh - h) / 2));
+    stage.style.margin = my + 'px ' + mx + 'px';
     if (keepCentre) {
-      viewport.scrollLeft = cx * stage.offsetWidth - viewport.clientWidth / 2;
-      viewport.scrollTop = cy * stage.offsetHeight - viewport.clientHeight / 2;
+      viewport.scrollLeft = stage.offsetLeft + cx * stage.offsetWidth - vw / 2;
+      viewport.scrollTop = stage.offsetTop + cy * stage.offsetHeight - vh / 2;
+    } else {
+      viewport.scrollLeft = stage.offsetLeft + w / 2 - vw / 2;      // the picture in the middle of the view
+      viewport.scrollTop = stage.offsetTop + h / 2 - vh / 2;
     }
   }
   // Zoom so the spot under (clientX, clientY) stays put; no point = keep the middle of the view.
   function setZoom(z, clientX, clientY) {
-    z = Math.max(1, Math.min(16, Math.round(z * 100) / 100));
+    z = Math.max(0.5, Math.min(16, Math.round(z * 100) / 100));
     if (z === zoom) return;
     if (clientX == null) { zoom = z; layout(true); }
     else {
       var r = stage.getBoundingClientRect(), v = viewport.getBoundingClientRect();
       var fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height;
       zoom = z; layout(false);
-      viewport.scrollLeft = fx * stage.offsetWidth - (clientX - v.left);
-      viewport.scrollTop = fy * stage.offsetHeight - (clientY - v.top);
+      viewport.scrollLeft = stage.offsetLeft + fx * stage.offsetWidth - (clientX - v.left);
+      viewport.scrollTop = stage.offsetTop + fy * stage.offsetHeight - (clientY - v.top);
     }
     $('zoom').value = zoom;
     $('zoomVal').textContent = (zoom % 1 ? zoom.toFixed(2).replace(/0$/, '') : zoom) + '×';
   }
   $('zoom').addEventListener('input', function () { setZoom(Number(this.value) || 1); });
-  $('fitBtn').addEventListener('click', function () { setZoom(1); });
+  $('fitBtn').addEventListener('click', function () { if (zoom === 1) layout(false); else setZoom(1); layout(false); });
   // Mouse wheel / trackpad pinch over the map: zoom in and out where the pointer is.
   viewport.addEventListener('wheel', function (e) {
     e.preventDefault();
@@ -1052,7 +1068,7 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
   // The middle of what's on screen, as a share of the picture.
   function centreFrac() {
     var sw = stage.offsetWidth || 1, sh = stage.offsetHeight || 1;
-    return { fx: clamp((viewport.scrollLeft + viewport.clientWidth / 2) / sw), fy: clamp((viewport.scrollTop + viewport.clientHeight / 2) / sh) };
+    return { fx: clamp((viewport.scrollLeft + viewport.clientWidth / 2 - stage.offsetLeft) / sw), fy: clamp((viewport.scrollTop + viewport.clientHeight / 2 - stage.offsetTop) / sh) };
   }
   function addCorner(f) {
     var a = curA(); if (!a) return;
@@ -1304,6 +1320,52 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
   }
   $('aDelBtn').addEventListener('click', removeArea);
 
+  // Area -> marker(s): a dot where the area's name sits (its dragged label spot, else the spot farthest inside),
+  // with the area's name, group, page and level; every extra mob in the area gets its own dot on the same spot.
+  function areaToMarker() {
+    if (isLinks()) return;
+    var a = curA(); if (!a) return;
+    var f;
+    if (Array.isArray(a.labelAt)) f = ptFrac(a.labelAt);
+    else {
+      var q = insideLabelCached((a.points || []).map(function (p) { return [Number(p[1]), Number(p[0])]; }));
+      f = ptFrac([q[1], q[0]]);
+    }
+    var g = a.group || activeGroup;
+    if (!g) { say('This area has no group to put the marker in.', 'bad'); return; }
+    pushUndo();
+    ensureGroup(g);
+    if (isHidden(g)) { delete hiddenGroups[g]; saveHidden(); }
+    if (!data.markers || typeof data.markers !== 'object') data.markers = {};
+    var key = g;
+    if (!data.markers[key]) {
+      var alt = Object.keys(data.markers).filter(function (k) { return groupOf(k) === g; })[0];
+      if (alt) key = alt; else data.markers[key] = [];
+    }
+    var ids = allIds(), p = fromFrac(clamp(f.fx), clamp(f.fy)), made = 0;
+    function add(name, article, level) {
+      var slug = String(name || 'marker').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'marker';
+      var id = 'ent-' + slug + '-1', n = 1;
+      while (ids[id]) { n++; id = 'ent-' + slug + '-' + n; }
+      ids[id] = 1;
+      var m = { id: id, x: p.x, y: p.y, name: name, description: [groupName(g).replace(/\(s\)$/, '')] };
+      if (level != null && String(level).trim()) {
+        m.description.push('<span class="npc-map-level">Level ' + String(level).trim() + '</span>');
+        m.isWikitext = true;
+      }
+      if (article) m.article = article;
+      data.markers[key].push(m);
+      made++;
+    }
+    add(a.name || 'Marker', a.article, a.level);
+    areaMobs(a).forEach(function (mb) { add(mb.name, mb.article, mb.level); });
+    var l = areaList(); l.splice(selA, 1); selA = null;
+    sel = { k: key, i: data.markers[key].length - made };
+    tidyAreas(); render();
+    say((made > 1 ? made + ' markers' : 'A marker') + ' made where the area was; the area is gone (Undo brings it back).', 'ok');
+  }
+  $('aToMarkerBtn').addEventListener('click', areaToMarker);
+
   // ---------- tidy an area's corners ----------
   // Points are [a, b] pairs in map units; both axes use the same units, so distances work directly.
   function segDist(p, a, b) {
@@ -1385,7 +1447,8 @@ textarea#json { font: 12.5px/1.5 var(--mono); height: 340px; resize: vertical; t
     if (val === '' || val == null) delete a[key]; else a[key] = val;
     renderAreas(); renderAreaPanel(); writeJSON();
   }
-  $('aName').addEventListener('input', function () { areaField('name', this.value); });
+  function fitName() { var t = $('aName'); t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; }
+  $('aName').addEventListener('input', function () { fitName(); areaField('name', this.value); });
   $('aArticle').addEventListener('input', function () { areaField('article', this.value.trim()); });
   $('aColor').addEventListener('input', function () { areaField('color', this.value.trim()); });
   $('aMobs').addEventListener('input', function () {
